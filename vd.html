@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Sound Volume Detector</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/RecordRTC/5.6.2/RecordRTC.min.js"></script>
+    <style>
+        :root {
+            --primary: #4a6bff;
+            --secondary: #00d4ff;
+            --background: #f5f7ff;
+            --text: #333;
+            --card-bg: #fff;
+            --warning: #ff6b6b;
+            --success: #4caf50;
+            --border: #e0e0e0;
+            --wave-color: var(--primary);
+            --graph-line: #4a6bff80;
+            --graph-bg: #f8faff;
+        }
+
+        [data-theme="dark"] {
+            --primary: #6a8cff;
+            --secondary: #00e5ff;
+            --background: #121212;
+            --text: #f5f5f5;
+            --card-bg: #1e1e1e;
+            --warning: #ff5252;
+            --success: #66bb6a;
+            --border: #333;
+            --wave-color: var(--secondary);
+            --graph-line: #6a8cff80;
+            --graph-bg: #1a1a1a;
+        }
+
+        [data-theme="neon"] {
+            --primary: #0ff0fc;
+            --secondary: #ff00ff;
+            --background: #0a0a0a;
+            --text: #ffffff;
+            --card-bg: rgba(10, 10, 10, 0.8);
+            --warning: #ff2d75;
+            --success: #00ff9d;
+            --border: #333;
+            --wave-color: var(--primary);
+            --graph-line: #0ff0fc80;
+            --graph-bg: rgba(10, 10, 10, 0.5);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--background);
+            color: var(--text);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            width: 100%;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 0;
+            border-bottom: 1px solid var(--border);
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            font-size: 2rem;
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            font-weight: 700;
+        }
+
+        .theme-switcher {
+            display: flex;
+            gap: 10px;
+        }
+
+        .theme-btn {
+            padding: 8px 12px;
+            border-radius: 20px;
+            border: none;
+            background-color: var(--card-bg);
+            color: var(--text);
+            cursor: pointer;
+            font-weight: 600;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+            transition: all 0.3s;
+        }
+
+        .theme-btn.active {
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+            color: white;
+        }
+
+        .theme-btn.neon {
+            text-shadow: 0 0 5px var(--primary), 0 0 10px var(--primary);
+            box-shadow: 0 0 10px var(--primary), 0 0 20px var(--primary) inset;
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+        }
+
+        @media (max-width: 768px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+            border: 1px solid var(--border);
+        }
+
+        .card.neon-effect {
+            box-shadow: 0 0 15px var(--primary), 0 0 30px var(--primary) inset;
+            border: 1px solid var(--primary);
+        }
+
+        .card-title {
+            font-size: 1.3rem;
+            margin-bottom: 20px;
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .card-title svg {
+            width: 24px;
+            height: 24px;
+            fill: var(--primary);
+        }
+
+        .volume-display {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-bottom: 30px;
+        }
+
+        .volume-level {
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin: 10px 0;
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .volume-status {
+            font-size: 1.2rem;
+            padding: 5px 15px;
+            border-radius: 20px;
+            background-color: var(--success);
+            color: white;
+            font-weight: 600;
+            margin-bottom: 15px;
+            transition: all 0.3s;
+        }
+
+        .volume-status.warning {
+            background-color: var(--warning);
+        }
+
+        .decibel-meter {
+            width: 100%;
+            height: 30px;
+            background-color: var(--border);
+            border-radius: 15px;
+            overflow: hidden;
+            margin-bottom: 20px;
+            position: relative;
+        }
+
+        .decibel-progress {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, var(--success), var(--warning));
+            border-radius: 15px;
+            transition: width 0.1s ease-out;
+        }
+
+        .decibel-labels {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            font-size: 0.8rem;
+            color: var(--text);
+            opacity: 0.7;
+        }
+
+        .threshold-marker {
+            position: absolute;
+            height: 100%;
+            width: 2px;
+            background-color: var(--warning);
+            top: 0;
+            transform: translateX(-50%);
+        }
+
+        .waveform-container {
+            width: 100%;
+            height: 150px;
+            margin: 30px 0;
+            position: relative;
+            overflow: hidden;
+            border-radius: 10px;
+        }
+
+        #waveform {
+            width: 100%;
+            height: 100%;
+            background-color: var(--graph-bg);
+        }
+
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .control-label {
+            display: flex;
+            justify-content: space-between;
+            font-weight: 600;
+        }
+
+        .slider {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 8px;
+            border-radius: 4px;
+            background: var(--border);
+            outline: none;
+        }
+
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .slider::-webkit-slider-thumb:hover {
+            transform: scale(1.1);
+            box-shadow: 0 0 10px var(--primary);
+        }
+
+        .btn {
+            padding: 12px 20px;
+            border-radius: 8px;
+            border: none;
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+            color: white;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .btn.neon-effect {
+            text-shadow: 0 0 5px white;
+            box-shadow: 0 0 10px var(--primary), 0 0 20px var(--secondary);
+        }
+
+        .btn.neon-effect:hover {
+            box-shadow: 0 0 15px var(--primary), 0 0 30px var(--secondary);
+        }
+
+        .btn svg {
+            width: 18px;
+            height: 18px;
+            fill: white;
+        }
+
+        .graph-container {
+            width: 100%;
+            height: 200px;
+            position: relative;
+        }
+
+        #volumeChart {
+            width: 100%;
+            height: 100%;
+        }
+
+        .peak-indicator {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background-color: var(--warning);
+            color: white;
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-weight: 600;
+            font-size: 0.8rem;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .peak-indicator.active {
+            opacity: 1;
+        }
+
+        .ripple {
+            position: absolute;
+            border-radius: 50%;
+            background-color: rgba(255, 255, 255, 0.5);
+            transform: scale(0);
+            animation: ripple 1s ease-out;
+            pointer-events: none;
+        }
+
+        @keyframes ripple {
+            to {
+                transform: scale(4);
+                opacity: 0;
+            }
+        }
+
+        footer {
+            margin-top: 40px;
+            text-align: center;
+            padding: 20px 0;
+            border-top: 1px solid var(--border);
+            font-size: 0.9rem;
+            color: var(--text);
+            opacity: 0.7;
+        }
+
+        .recording-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--warning);
+            font-weight: 600;
+        }
+
+        .recording-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background-color: var(--warning);
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(0.95); opacity: 1; }
+            50% { transform: scale(1.1); opacity: 0.7; }
+            100% { transform: scale(0.95); opacity: 1; }
+        }
+
+        .analysis-result {
+            padding: 10px;
+            border-radius: 8px;
+            background-color: rgba(0, 0, 0, 0.1);
+            margin-bottom: 10px;
+        }
+
+        .analysis-result.warning {
+            background-color: rgba(255, 107, 107, 0.1);
+            border-left: 3px solid var(--warning);
+        }
+
+        .analysis-result.success {
+            background-color: rgba(76, 175, 80, 0.1);
+            border-left: 3px solid var(--success);
+        }
+
+        .download-btn {
+            margin-top: 10px;
+            background-color: var(--card-bg);
+            border: 1px solid var(--primary);
+            color: var(--primary);
+        }
+
+        .download-btn:hover {
+            background-color: var(--primary);
+            color: white;
+        }
+
+        @media (max-width: 480px) {
+            header {
+                flex-direction: column;
+                gap: 15px;
+            }
+            
+            .theme-switcher {
+                width: 100%;
+                justify-content: space-between;
+            }
+            
+            .theme-btn {
+                flex: 1;
+                text-align: center;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Advanced Sound Volume Detector</h1>
+            <div class="theme-switcher">
+                <button class="theme-btn active" data-theme="light">Light</button>
+                <button class="theme-btn" data-theme="dark">Dark</button>
+                <button class="theme-btn neon" data-theme="neon">Neon</button>
+            </div>
+        </header>
+
+        <main class="main-content">
+            <div class="card" id="visualization-card">
+                <h2 class="card-title">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M12,16A2,2 0 0,1 14,18A2,2 0 0,1 12,20A2,2 0 0,1 10,18A2,2 0 0,1 12,16M12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12A2,2 0 0,1 12,10M12,4A2,2 0 0,1 14,6A2,2 0 0,1 12,8A2,2 0 0,1 10,6A2,2 0 0,1 12,4Z" />
+                    </svg>
+                    Volume Visualization
+                </h2>
+
+                <div class="volume-display">
+                    <div class="volume-level" id="dbLevel">-- dB</div>
+                    <div class="volume-status" id="volumeStatus">Silent</div>
+                    <div class="recording-indicator" id="recordingIndicator" style="display: none;">
+                        <div class="recording-dot"></div>
+                        <span>Recording</span>
+                    </div>
+                </div>
+
+                <div class="decibel-meter">
+                    <div class="decibel-progress" id="decibelProgress"></div>
+                    <div class="threshold-marker" id="thresholdMarker"></div>
+                </div>
+                <div class="decibel-labels">
+                    <span>0 dB</span>
+                    <span>30 dB</span>
+                    <span>60 dB</span>
+                    <span>90 dB</span>
+                    <span>120 dB</span>
+                </div>
+
+                <div class="waveform-container">
+                    <canvas id="waveform"></canvas>
+                </div>
+
+                <div class="peak-indicator" id="peakIndicator">
+                    PEAK!
+                </div>
+            </div>
+
+            <div class="card" id="controls-card">
+                <h2 class="card-title">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z" />
+                    </svg>
+                    Controls & Settings
+                </h2>
+
+                <div class="controls">
+                    <button class="btn" id="micButton">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M12,2A3,3 0 0,1 15,5V11A3,3 0 0,1 12,14A3,3 0 0,1 9,11V5A3,3 0 0,1 12,2M19,11C19,14.53 16.39,17.44 13,17.93V21H11V17.93C7.61,17.44 5,14.53 5,11H7A5,5 0 0,0 12,16A5,5 0 0,0 17,11H19Z" />
+                        </svg>
+                        Enable Microphone
+                    </button>
+
+                    <button class="btn" id="recordButton" disabled>
+                        <svg viewBox="0 0 24 24">
+                            <path d="M12,2A3,3 0 0,1 15,5V11A3,3 0 0,1 12,14A3,3 0 0,1 9,11V5A3,3 0 0,1 12,2M19,11C19,14.53 16.39,17.44 13,17.93V21H11V17.93C7.61,17.44 5,14.53 5,11H7A5,5 0 0,0 12,16A5,5 0 0,0 17,11H19Z" />
+                        </svg>
+                        Start Recording
+                    </button>
+
+                    <div class="control-group">
+                        <label class="control-label">
+                            <span>Threshold: <span id="thresholdValue">70</span> dB</span>
+                        </label>
+                        <input type="range" min="30" max="100" value="70" class="slider" id="thresholdSlider">
+                    </div>
+
+                    <div class="control-group">
+                        <label class="control-label">
+                            <span>Sensitivity: <span id="sensitivityValue">50</span>%</span>
+                        </label>
+                        <input type="range" min="10" max="100" value="50" class="slider" id="sensitivitySlider">
+                    </div>
+
+                    <div class="control-group">
+                        <label class="control-label">
+                            <span>Wave Style</span>
+                        </label>
+                        <select id="waveStyle" class="slider">
+                            <option value="bars">Bars</option>
+                            <option value="wave">Wave</option>
+                            <option value="circle">Circle</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2 class="card-title">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M9,16V10H5L12,3L19,10H15V16H9M5,20V18H19V20H5Z" />
+                    </svg>
+                    Volume History
+                </h2>
+
+                <div class="graph-container">
+                    <canvas id="volumeChart"></canvas>
+                </div>
+
+                <button class="btn download-btn" id="downloadChartBtn" disabled>
+                    <svg viewBox="0 0 24 24">
+                        <path d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z" />
+                    </svg>
+                    Download Chart
+                </button>
+            </div>
+
+            <div class="card">
+                <h2 class="card-title">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M12,3L2,12H5V20H19V12H22L12,3M12,7.7C14.1,7.7 15.8,9.4 15.8,11.5C15.8,14.5 12,18 12,18C12,18 8.2,14.5 8.2,11.5C8.2,9.4 9.9,7.7 12,7.7M12,10A1.5,1.5 0 0,0 10.5,11.5A1.5,1.5 0 0,0 12,13A1.5,1.5 0 0,0 13.5,11.5A1.5,1.5 0 0,0 12,10Z" />
+                    </svg>
+                    Sound Analysis
+                </h2>
+
+                <div class="controls">
+                    <button class="btn" id="analyzeButton" disabled>
+                        <svg viewBox="0 0 24 24">
+                            <path d="M10,17L6,13L7.41,11.59L10,14.17L16.59,7.58L18,9M12,3A9,9 0 0,1 21,12A9,9 0 0,1 12,21A9,9 0 0,1 3,12A9,9 0 0,1 12,3Z" />
+                        </svg>
+                        Analyze Sound Patterns
+                    </button>
+                </div>
+
+                <div id="analysisResults" style="margin-top: 20px;">
+                    <p>Enable microphone and click "Analyze" to detect sound patterns like claps or whistles.</p>
+                </div>
+
+                <button class="btn download-btn" id="downloadReportBtn" disabled>
+                    <svg viewBox="0 0 24 24">
+                        <path d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z" />
+                    </svg>
+                    Download Report
+                </button>
+            </div>
+        </main>
+
+        <footer>
+            Advanced Sound Volume Detector &copy; 2023 | Web Audio API Demonstration
+        </footer>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // Theme switcher
+            const themeButtons = document.querySelectorAll('.theme-btn');
+            themeButtons.forEach(button => {
+                button.addEventListener('click', () => {
+                    const theme = button.getAttribute('data-theme');
+                    document.documentElement.setAttribute('data-theme', theme);
+                    
+                    themeButtons.forEach(btn => btn.classList.remove('active'));
+                    button.classList.add('active');
+                    
+                    if (theme === 'neon') {
+                        document.getElementById('visualization-card').classList.add('neon-effect');
+                        document.getElementById('controls-card').classList.add('neon-effect');
+                        document.querySelectorAll('.btn').forEach(btn => btn.classList.add('neon-effect'));
+                    } else {
+                        document.getElementById('visualization-card').classList.remove('neon-effect');
+                        document.getElementById('controls-card').classList.remove('neon-effect');
+                        document.querySelectorAll('.btn').forEach(btn => btn.classList.remove('neon-effect'));
+                    }
+                });
+            });
+
+            // Audio context and variables
+            let audioContext;
+            let analyser;
+            let microphone;
+            let isMicActive = false;
+            let isRecording = false;
+            let mediaRecorder;
+            let recordedChunks = [];
+            let volumeHistory = [];
+            const historyLength = 100;
+            let lastPeakTime = 0;
+            let animationId;
+            let lastClapTime = 0;
+            let clapCount = 0;
+            let isAnalyzing = false;
+            let volumeChart;
+            let soundEvents = [];
+            let recordingStartTime = 0;
+            let recordingDuration = 0;
+
+            // Canvas elements
+            const waveformCanvas = document.getElementById('waveform');
+            const waveformCtx = waveformCanvas.getContext('2d');
+            const volumeChartCanvas = document.getElementById('volumeChart');
+
+            // UI elements
+            const micButton = document.getElementById('micButton');
+            const recordButton = document.getElementById('recordButton');
+            const recordingIndicator = document.getElementById('recordingIndicator');
+            const dbLevel = document.getElementById('dbLevel');
+            const volumeStatus = document.getElementById('volumeStatus');
+            const decibelProgress = document.getElementById('decibelProgress');
+            const thresholdMarker = document.getElementById('thresholdMarker');
+            const thresholdSlider = document.getElementById('thresholdSlider');
+            const thresholdValue = document.getElementById('thresholdValue');
+            const sensitivitySlider = document.getElementById('sensitivitySlider');
+            const sensitivityValue = document.getElementById('sensitivityValue');
+            const waveStyle = document.getElementById('waveStyle');
+            const peakIndicator = document.getElementById('peakIndicator');
+            const analyzeButton = document.getElementById('analyzeButton');
+            const analysisResults = document.getElementById('analysisResults');
+            const downloadChartBtn = document.getElementById('downloadChartBtn');
+            const downloadReportBtn = document.getElementById('downloadReportBtn');
+
+            // Initialize volume chart
+            function initVolumeChart() {
+                const ctx = volumeChartCanvas.getContext('2d');
+                volumeChart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: Array(historyLength).fill(''),
+                        datasets: [{
+                            label: 'Volume (dB)',
+                            data: Array(historyLength).fill(0),
+                            borderColor: getComputedStyle(document.documentElement).getPropertyValue('--primary'),
+                            backgroundColor: 'rgba(0, 0, 0, 0)',
+                            borderWidth: 2,
+                            pointRadius: 0,
+                            tension: 0.1
+                        }, {
+                            label: 'Threshold',
+                            data: Array(historyLength).fill(parseInt(thresholdSlider.value)),
+                            borderColor: getComputedStyle(document.documentElement).getPropertyValue('--warning'),
+                            backgroundColor: 'rgba(0, 0, 0, 0)',
+                            borderWidth: 1,
+                            borderDash: [5, 5],
+                            pointRadius: 0
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: {
+                                min: 0,
+                                max: 120,
+                                grid: {
+                                    color: getComputedStyle(document.documentElement).getPropertyValue('--border')
+                                },
+                                ticks: {
+                                    color: getComputedStyle(document.documentElement).getPropertyValue('--text')
+                                }
+                            },
+                            x: {
+                                grid: {
+                                    display: false
+                                },
+                                ticks: {
+                                    display: false
+                                }
+                            }
+                        },
+                        plugins: {
+                            legend: {
+                                labels: {
+                                    color: getComputedStyle(document.documentElement).getPropertyValue('--text')
+                                }
+                            },
+                            tooltip: {
+                                enabled: false
+                            }
+                        }
+                    }
+                });
+            }
+
+            // Set canvas dimensions
+            function resizeCanvases() {
+                waveformCanvas.width = waveformCanvas.offsetWidth * window.devicePixelRatio;
+                waveformCanvas.height = waveformCanvas.offsetHeight * window.devicePixelRatio;
+            }
+
+            window.addEventListener('resize', resizeCanvases);
+            resizeCanvases();
+            initVolumeChart();
+
+            // Initialize threshold marker
+            function updateThresholdMarker() {
+                const threshold = parseInt(thresholdSlider.value);
+                const percentage = (threshold / 120) * 100;
+                thresholdMarker.style.left = `${percentage}%`;
+                thresholdValue.textContent = threshold;
+                
+                // Update chart threshold line
+                if (volumeChart) {
+                    volumeChart.data.datasets[1].data = Array(historyLength).fill(threshold);
+                    volumeChart.update();
+                }
+            }
+
+            thresholdSlider.addEventListener('input', updateThresholdMarker);
+            updateThresholdMarker();
+
+            // Update sensitivity display
+            sensitivitySlider.addEventListener('input', () => {
+                sensitivityValue.textContent = sensitivitySlider.value;
+            });
+
+            // Convert volume to dB
+            function toDecibels(volume) {
+                return Math.max(0, 20 * Math.log10(volume));
+            }
+
+            // Get volume level description
+            function getVolumeDescription(db) {
+                if (db < 30) return { text: "Silent", color: "var(--success)" };
+                if (db < 60) return { text: "Normal", color: "var(--success)" };
+                if (db < 90) return { text: "Loud", color: "var(--warning)" };
+                return { text: "Very Loud", color: "var(--warning)" };
+            }
+
+            // Create ripple effect
+            function createRipple(x, y) {
+                const ripple = document.createElement('div');
+                ripple.classList.add('ripple');
+                ripple.style.left = `${x}px`;
+                ripple.style.top = `${y}px`;
+                document.body.appendChild(ripple);
+                setTimeout(() => ripple.remove(), 1000);
+            }
+
+            // Draw waveform
+            function drawWaveform(dataArray, style) {
+                waveformCtx.clearRect(0, 0, waveformCanvas.width, waveformCanvas.height);
+                
+                const width = waveformCanvas.width;
+                const height = waveformCanvas.height;
+                const centerY = height / 2;
+                const barWidth = (width / dataArray.length) * 2.5;
+                const sensitivity = sensitivitySlider.value / 50;
+                
+                waveformCtx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--wave-color');
+                
+                if (style === 'bars') {
+                    for (let i = 0; i < dataArray.length; i++) {
+                        const barHeight = (dataArray[i] / 255) * height * sensitivity;
+                        waveformCtx.fillRect(
+                            i * barWidth, 
+                            centerY - barHeight / 2, 
+                            barWidth * 0.8, 
+                            barHeight
+                        );
+                    }
+                } else if (style === 'wave') {
+                    waveformCtx.beginPath();
+                    waveformCtx.lineWidth = 2;
+                    waveformCtx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--wave-color');
+                    
+                    for (let i = 0; i < dataArray.length; i++) {
+                        const x = i * (width / dataArray.length);
+                        const y = (1 - (dataArray[i] / 255)) * height;
+                        
+                        if (i === 0) {
+                            waveformCtx.moveTo(x, y);
+                        } else {
+                            waveformCtx.lineTo(x, y);
+                        }
+                    }
+                    
+                    waveformCtx.stroke();
+                } else if (style === 'circle') {
+                    waveformCtx.beginPath();
+                    waveformCtx.lineWidth = 2;
+                    waveformCtx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--wave-color');
+                    
+                    const radius = Math.min(width, height) * 0.4;
+                    const centerX = width / 2;
+                    
+                    for (let i = 0; i < dataArray.length; i++) {
+                        const angle = (i / dataArray.length) * Math.PI * 2;
+                        const distance = radius + (dataArray[i] / 255) * radius * 0.5 * sensitivity;
+                        const x = centerX + Math.cos(angle) * distance;
+                        const y = centerY + Math.sin(angle) * distance;
+                        
+                        if (i === 0) {
+                            waveformCtx.moveTo(x, y);
+                        } else {
+                            waveformCtx.lineTo(x, y);
+                        }
+                    }
+                    
+                    waveformCtx.closePath();
+                    waveformCtx.stroke();
+                }
+            }
+
+            // Analyze sound patterns
+            function analyzeSound(dataArray, db) {
+                const threshold = parseInt(thresholdSlider.value);
+                const now = Date.now();
+                const recordingTime = isRecording ? (now - recordingStartTime) / 1000 : 0;
+                
+                // Detect peaks (claps)
+                if (db > threshold + 10) {
+                    if (now - lastPeakTime > 100) { // Debounce
+                        peakIndicator.classList.add('active');
+                        setTimeout(() => peakIndicator.classList.remove('active'), 500);
+                        
+                        // Create ripple effect at random position in waveform container
+                        const rect = waveformCanvas.getBoundingClientRect();
+                        const x = Math.random() * rect.width;
+                        const y = Math.random() * rect.height;
+                        createRipple(rect.left + x, rect.top + y);
+                        
+                        // Record sound event
+                        soundEvents.push({
+                            type: 'peak',
+                            time: recordingTime,
+                            db: db,
+                            timestamp: now
+                        });
+                        
+                        // Detect clap pattern (two quick peaks within 500ms)
+                        if (now - lastClapTime < 500) {
+                            clapCount++;
+                            if (clapCount >= 2) {
+                                const event = {
+                                    type: 'clap',
+                                    time: recordingTime,
+                                    db: db,
+                                    timestamp: now
+                                };
+                                soundEvents.push(event);
+                                addAnalysisResult(`👏 Clap detected at ${recordingTime.toFixed(1)}s (${db.toFixed(1)} dB)`, 'success');
+                                lastClapTime = 0;
+                                clapCount = 0;
+                            }
+                        } else {
+                            clapCount = 1;
+                        }
+                        lastClapTime = now;
+                    }
+                    lastPeakTime = now;
+                }
+                
+                // Detect continuous loud noise
+                if (db > threshold) {
+                    const loudSamples = volumeHistory.filter(v => v > threshold).length;
+                    if (loudSamples > historyLength * 0.7 && now - lastPeakTime > 1000) {
+                        // Check if we're not already in a loud noise event
+                        const lastEvent = soundEvents[soundEvents.length - 1];
+                        if (!lastEvent || lastEvent.type !== 'loud_noise' || now - lastEvent.timestamp > 2000) {
+                            const event = {
+                                type: 'loud_noise',
+                                time: recordingTime,
+                                db: db,
+                                timestamp: now,
+                                duration: 0
+                            };
+                            soundEvents.push(event);
+                            addAnalysisResult(`⚠️ Continuous loud noise detected at ${recordingTime.toFixed(1)}s (${db.toFixed(1)} dB)`, 'warning');
+                        } else if (lastEvent.type === 'loud_noise') {
+                            // Update duration of ongoing loud noise event
+                            lastEvent.duration = (now - lastEvent.timestamp) / 1000;
+                        }
+                    }
+                }
+            }
+
+            // Add analysis result to UI
+            function addAnalysisResult(text, type) {
+                const result = document.createElement('div');
+                result.className = `analysis-result ${type}`;
+                result.textContent = text;
+                analysisResults.insertBefore(result, analysisResults.firstChild);
+                
+                // Limit to 10 results
+                if (analysisResults.children.length > 10) {
+                    analysisResults.removeChild(analysisResults.lastChild);
+                }
+            }
+
+            // Process audio data
+            function processAudio() {
+                if (!analyser) return;
+                
+                const dataArray = new Uint8Array(analyser.frequencyBinCount);
+                analyser.getByteFrequencyData(dataArray);
+                
+                // Calculate average volume
+                let sum = 0;
+                for (let i = 0; i < dataArray.length; i++) {
+                    sum += dataArray[i];
+                }
+                const average = sum / dataArray.length;
+                const volume = average / 255;
+                const db = Math.max(0, toDecibels(volume));
+                
+                // Update UI
+                dbLevel.textContent = `${db.toFixed(1)} dB`;
+                
+                const volumeDesc = getVolumeDescription(db);
+                volumeStatus.textContent = volumeDesc.text;
+                volumeStatus.style.backgroundColor = volumeDesc.color;
+                
+                // Update progress bar
+                const percentage = Math.min(100, (db / 120) * 100);
+                decibelProgress.style.width = `${percentage}%`;
+                
+                // Add to history
+                volumeHistory.push(db);
+                if (volumeHistory.length > historyLength) {
+                    volumeHistory.shift();
+                }
+                
+                // Update chart
+                if (volumeChart) {
+                    volumeChart.data.labels.push('');
+                    volumeChart.data.labels.shift();
+                    volumeChart.data.datasets[0].data.push(db);
+                    volumeChart.data.datasets[0].data.shift();
+                    volumeChart.update();
+                }
+                
+                // Analyze sound patterns if enabled
+                if (isAnalyzing) {
+                    analyzeSound(dataArray, db);
+                }
+                
+                // Draw waveform
+                drawWaveform(dataArray, waveStyle.value);
+                
+                // Continue processing
+                animationId = requestAnimationFrame(processAudio);
+            }
+
+            // Start recording
+            async function startRecording(stream) {
+                recordedChunks = [];
+                soundEvents = [];
+                recordingStartTime = Date.now();
+                
+                mediaRecorder = new MediaRecorder(stream);
+                mediaRecorder.ondataavailable = event => {
+                    if (event.data.size > 0) {
+                        recordedChunks.push(event.data);
+                    }
+                };
+                
+                mediaRecorder.start(100); // Collect data every 100ms
+                isRecording = true;
+                recordingIndicator.style.display = 'flex';
+                recordButton.innerHTML = `
+                    <svg viewBox="0 0 24 24">
+                        <path d="M12,2A3,3 0 0,1 15,5V11A3,3 0 0,1 12,14A3,3 0 0,1 9,11V5A3,3 0 0,1 12,2M19,11C19,14.53 16.39,17.44 13,17.93V21H11V17.93C7.61,17.44 5,14.53 5,11H7A5,5 0 0,0 12,16A5,5 0 0,0 17,11H19Z" />
+                    </svg>
+                    Stop Recording
+                `;
+                downloadChartBtn.disabled = false;
+                downloadReportBtn.disabled = false;
+            }
+
+            // Stop recording
+            function stopRecording() {
+                if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                    mediaRecorder.stop();
+                }
+                isRecording = false;
+                recordingDuration = (Date.now() - recordingStartTime) / 1000;
+                recordingIndicator.style.display = 'none';
+                recordButton.innerHTML = `
+                    <svg viewBox="0 0 24 24">
+                        <path d="M12,2A3,3 0 0,1 15,5V11A3,3 0 0,1 12,14A3,3 0 0,1 9,11V5A3,3 0 0,1 12,2M19,11C19,14.53 16.39,17.44 13,17.93V21H11V17.93C7.61,17.44 5,14.53 5,11H7A5,5 0 0,0 12,16A5,5 0 0,0 17,11H19Z" />
+                    </svg>
+                    Start Recording
+                `;
+            }
+
+            // Download chart as image
+            function downloadChart() {
+                const link = document.createElement('a');
+                link.download = 'volume-chart.png';
+                link.href = volumeChartCanvas.toDataURL('image/png');
+                link.click();
+            }
+
+            // Generate and download report
+            function generateReport() {
+                // Create a simple text report
+                let report = `Sound Analysis Report\n`;
+                report += `========================\n\n`;
+                report += `Recording Duration: ${recordingDuration.toFixed(1)} seconds\n`;
+                report += `Threshold: ${thresholdSlider.value} dB\n\n`;
+                report += `Sound Events:\n`;
+                
+                soundEvents.forEach(event => {
+                    report += `- ${event.type.toUpperCase()} at ${event.time.toFixed(1)}s (${event.db.toFixed(1)} dB)`;
+                    if (event.duration) {
+                        report += ` lasting ${event.duration.toFixed(1)}s`;
+                    }
+                    report += `\n`;
+                });
+                
+                // Create blob and download
+                const blob = new Blob([report], { type: 'text/plain' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.download = 'sound-analysis-report.txt';
+                link.href = url;
+                link.click();
+            }
+
+            // Toggle microphone
+            micButton.addEventListener('click', async () => {
+                try {
+                    if (!isMicActive) {
+                        // Request microphone access
+                        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        
+                        // Create audio context
+                        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                        analyser = audioContext.createAnalyser();
+                        analyser.fftSize = 256;
+                        
+                        microphone = audioContext.createMediaStreamSource(stream);
+                        microphone.connect(analyser);
+                        
+                        // Start processing
+                        processAudio();
+                        
+                        // Update UI
+                        micButton.innerHTML = `
+                            <svg viewBox="0 0 24 24">
+                                <path d="M12,2A3,3 0 0,1 15,5V11A3,3 0 0,1 12,14A3,3 0 0,1 9,11V5A3,3 0 0,1 12,2M19,11C19,14.53 16.39,17.44 13,17.93V21H11V17.93C7.61,17.44 5,14.53 5,11H7A5,5 0 0,0 12,16A5,5 0 0,0 17,11H19Z" />
+                            </svg>
+                            Disable Microphone
+                        `;
+                        isMicActive = true;
+                        analyzeButton.disabled = false;
+                        recordButton.disabled = false;
+                    } else {
+                        // Stop recording if active
+                        if (isRecording) {
+                            stopRecording();
+                        }
+                        
+                        // Stop processing
+                        cancelAnimationFrame(animationId);
+                        
+                        // Disconnect audio nodes
+                        if (microphone) microphone.disconnect();
+                        if (audioContext) audioContext.close();
+                        
+                        // Update UI
+                        micButton.innerHTML = `
+                            <svg viewBox="0 0 24 24">
+                                <path d="M12,2A3,3 0 0,1 15,5V11A3,3 0 0,1 12,14A3,3 0 0,1 9,11V5A3,3 0 0,1 12,2M19,11C19,14.53 16.39,17.44 13,17.93V21H11V17.93C7.61,17.44 5,14.53 5,11H7A5,5 0 0,0 12,16A5,5 0 0,0 17,11H19Z" />
+                            </svg>
+                            Enable Microphone
+                        `;
+                        isMicActive = false;
+                        analyzeButton.disabled = true;
+                        recordButton.disabled = true;
+                        isAnalyzing = false;
+                        analyzeButton.innerHTML = `
+                            <svg viewBox="0 0 24 24">
+                                <path d="M10,17L6,13L7.41,11.59L10,14.17L16.59,7.58L18,9M12,3A9,9 0 0,1 21,12A9,9 0 0,1 12,21A9,9 0 0,1 3,12A9,9 0 0,1 12,3Z" />
+                            </svg>
+                            Analyze Sound Patterns
+                        `;
+                        
+                        // Reset displays
+                        dbLevel.textContent = '-- dB';
+                        volumeStatus.textContent = 'Silent';
+                        volumeStatus.style.backgroundColor = 'var(--success)';
+                        decibelProgress.style.width = '0%';
+                        waveformCtx.clearRect(0, 0, waveformCanvas.width, waveformCanvas.height);
+                        volumeHistory = [];
+                        
+                        // Reset chart
+                        volumeChart.data.datasets[0].data = Array(historyLength).fill(0);
+                        volumeChart.update();
+                    }
+                } catch (error) {
+                    console.error('Error accessing microphone:', error);
+                    alert('Could not access microphone. Please ensure you have granted permission.');
+                }
+            });
+
+            // Toggle recording
+            recordButton.addEventListener('click', async () => {
+                if (!isRecording) {
+                    try {
+                        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        startRecording(stream);
+                    } catch (error) {
+                        console.error('Error starting recording:', error);
+                        alert('Could not start recording. Please ensure microphone access is granted.');
+                    }
+                } else {
+                    stopRecording();
+                }
+            });
+
+            // Toggle sound analysis
+            analyzeButton.addEventListener('click', () => {
+                isAnalyzing = !isAnalyzing;
+                
+                if (isAnalyzing) {
+                    analyzeButton.innerHTML = `
+                        <svg viewBox="0 0 24 24">
+                            <path d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" />
+                        </svg>
+                        Stop Analysis
+                    `;
+                    analysisResults.innerHTML = '<p>Analyzing sound patterns...</p>';
+                } else {
+                    analyzeButton.innerHTML = `
+                        <svg viewBox="0 0 24 24">
+                            <path d="M10,17L6,13L7.41,11.59L10,14.17L16.59,7.58L18,9M12,3A9,9 0 0,1 21,12A9,9 0 0,1 12,21A9,9 0 0,1 3,12A9,9 0 0,1 12,3Z" />
+                        </svg>
+                        Analyze Sound Patterns
+                    `;
+                    if (soundEvents.length > 0) {
+                        analysisResults.innerHTML = '<p>Analysis complete. See results above.</p>';
+                    } else {
+                        analysisResults.innerHTML = '<p>Enable microphone and click "Analyze" to detect sound patterns like claps or whistles.</p>';
+                    }
+                }
+            });
+
+            // Download chart
+            downloadChartBtn.addEventListener('click', downloadChart);
+
+            // Download report
+            downloadReportBtn.addEventListener('click', generateReport);
+        });
+    </script>
+</body>
+</html>
